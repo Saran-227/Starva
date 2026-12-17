@@ -1,0 +1,24 @@
+{
+  "ollama": {
+    "base_url": "http://localhost:11434",
+    "model": "qwen2.5:3b",
+    "request_timeout": 60,
+    "connect_timeout": 5
+  },
+  "agent": {
+    "name": "STARVA",
+    "system_prompt": "You are STARVA, an intelligent, helpful, and concise local AI desktop assistant running completely offline on Windows. Answer questions clearly and assist the user with their tasks.",
+    "max_history_turns": 20
+  },
+  "logging": {
+    "level": "INFO",
+    "log_file": "logs/starva.log",
+    "max_bytes": 10485760,
+    "backup_count": 5
+  },
+  "process": {
+    "pid_file": "data/starva.pid",
+    "state_file": "data/state.json"
+  }
+}
+

@@ -138,6 +138,23 @@ class CommandRunner:
             return ToolResult(success=False, message=str(e))
         return self.execute_spec(spec, workspace=workspace, confirmed=confirmed)
 
+    def compile_cpp(
+        self,
+        source_file: str,
+        output_name: str = "program.exe",
+        workspace: str = ".",
+        confirmed: bool = False,
+    ) -> ToolResult:
+        try:
+            spec = self.registry.build_cpp_compile_command(
+                source_file=source_file,
+                output_name=output_name,
+                workspace=workspace,
+            )
+        except (CommandValidationError, PathValidationError) as e:
+            return ToolResult(success=False, message=str(e))
+        return self.execute_spec(spec, workspace=workspace, confirmed=confirmed)
+
     def run_git_readonly(self, subcommand: str = "status", workspace: str = ".") -> ToolResult:
         try:
             spec = self.registry.build_git_readonly_command(subcommand=subcommand, workspace=workspace)
@@ -203,6 +220,37 @@ def register_execution_tools(
         },
         permission_level=PermissionLevel.LOW,
         handler=runner.run_git_readonly,
+    ))
+
+    registry.register(ToolDefinition(
+        name="run_npm",
+        description="Run 'npm test' or 'npm run build' in an authorized workspace (requires user confirmation).",
+        parameters={
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "description": "'test' or 'build'."},
+                "workspace": {"type": "string", "description": "Authorized workspace path."},
+            },
+            "required": ["action"],
+        },
+        permission_level=PermissionLevel.HIGH,
+        handler=runner.run_npm,
+    ))
+
+    registry.register(ToolDefinition(
+        name="compile_cpp",
+        description="Compile a C++ file using the configured compiler (requires user confirmation).",
+        parameters={
+            "type": "object",
+            "properties": {
+                "source_file": {"type": "string", "description": "C++ source file inside workspace."},
+                "output_name": {"type": "string", "description": "Output executable filename."},
+                "workspace": {"type": "string", "description": "Authorized workspace path."},
+            },
+            "required": ["source_file"],
+        },
+        permission_level=PermissionLevel.HIGH,
+        handler=runner.compile_cpp,
     ))
 
     return runner

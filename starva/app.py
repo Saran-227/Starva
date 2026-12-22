@@ -242,8 +242,10 @@ class StarvaApp:
             self.shutdown()
 
     def shutdown(self) -> None:
-        """Clean up process state, remove PID file, and log shutdown."""
+        """Clean up process state, close browser if open, remove PID file, and log shutdown."""
         logger.info("STARVA shutting down. PID: %d", self.pid)
+        if hasattr(self.agent, "close"):
+            self.agent.close()
         self.state_manager.cleanup()
         print(f"{Fore.GREEN}STARVA stopped cleanly.{Style.RESET_ALL}")
 

@@ -86,7 +86,9 @@ class StarvaAgent:
 
         if self.desktop_registry is not None:
             if browser_config and browser_config.enabled:
-                register_browser_tools(self.desktop_registry, browser_config)
+                self._browser_manager = register_browser_tools(self.desktop_registry, browser_config)
+            else:
+                self._browser_manager = None
             if research_config and research_config.enabled:
                 register_research_tools(self.desktop_registry, research_config)
             ws_mgr = WorkspaceManager(
@@ -96,6 +98,8 @@ class StarvaAgent:
                 register_coding_tools(self.desktop_registry, coding_config)
             if execution_config and execution_config.enabled:
                 register_execution_tools(self.desktop_registry, execution_config, ws_mgr)
+        else:
+            self._browser_manager = None
 
         p_cfg = planner_config or PlannerConfig()
         self.task_planner = TaskPlanner(max_steps=p_cfg.max_steps)
@@ -197,6 +201,9 @@ class StarvaAgent:
                 target_keywords=result.confirmation_keywords,
                 executor=_confirmed_exec,
             )
+            return result
+
+        if not result.success:
             return result
 
         if decision == "CONFIRM" and not arguments.get("confirmed", False):
@@ -358,3 +365,11 @@ class StarvaAgent:
             if self._history and self._history[-1].get("role") == "user":
                 self._history.pop()
             raise
+
+    def close(self) -> None:
+        """Release any active Phase 4 resources (e.g., Playwright browser session)."""
+        if getattr(self, "_browser_manager", None) is not None:
+            try:
+                self._browser_manager.close_session()
+            except Exception as e:
+                logger.warning("Error closing browser session during agent shutdown: %s", e)

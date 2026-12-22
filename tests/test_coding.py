@@ -91,3 +91,11 @@ class TestAtomicCodingAndBackups:
         tree_res = reader.inspect_workspace(".")
         assert tree_res.success is True
         assert "calc.py" in tree_res.data["tree"]
+
+        # Delete code file requires confirmation and sends to Recycle Bin with backup
+        del_unconf = editor.delete_code_file("calc.py", confirmed=False)
+        assert del_unconf.requires_confirmation is True
+        with patch("starva.coding.code_editor.send2trash") as mock_trash:
+            del_ok = editor.delete_code_file("calc.py", confirmed=True)
+            assert del_ok.success is True
+            mock_trash.assert_called_once()

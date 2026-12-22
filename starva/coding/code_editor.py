@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from send2trash import send2trash
+
 from starva.coding.backup_manager import BackupManager
 from starva.coding.workspace_manager import WorkspaceManager
 from starva.safety.path_validator import PathValidationError
@@ -159,4 +161,81 @@ class CodeEditor:
             success=True,
             message=f"{len(items)} coding change(s) recorded.",
             data={"changes": items},
+        )
+
+    def delete_code_file(self, path: str, confirmed: bool = False) -> ToolResult:
+        """Move a workspace code file to the Recycle Bin after backup and confirmation."""
+        try:
+            target = self.workspace_manager.validate_workspace_path(path)
+        except PathValidationError as e:
+            return ToolResult(success=False, message=str(e))
+
+        if not target.is_file():
+            return ToolResult(success=False, message=f"File not found: '{target}'.")
+
+        if not confirmed:
+            return ToolResult(
+                success=False,
+                message=f"Confirmation required to delete '{target.name}'.",
+                requires_confirmation=True,
+                confirmation_prompt=(
+                    f"Are you sure you want me to delete {target.name}? "
+                    f"Say 'Yes, delete {target.name}' to confirm."
+                ),
+                confirmation_keywords=[target.name, "delete"],
+                data={"path": str(target)},
+            )
+
+        backup_path = self.backup_manager.create_backup(target)
+        send2trash(str(target))
+        record = ChangeRecord(
+            action="delete",
+            path=str(target),
+            backup_path=str(backup_path) if backup_path else None,
+            summary=f"Deleted {target.name} to Recycle Bin",
+        )
+        self.changes.append(record)
+        return ToolResult(
+            success=True,
+            message=f"Moved '{target.name}' to Recycle Bin (backup: '{backup_path}').",
+            data={"path": str(target), "backup_path": record.backup_path},
+        )
+
+    def restore_code_backup(self, backup_path: str, target_path: str, confirmed: bool = False) -> ToolResult:
+        """Restore a backup file atomically over an authorized workspace target."""
+        try:
+            target = self.workspace_manager.validate_workspace_path(target_path)
+        except PathValidationError as e:
+            return ToolResult(success=False, message=str(e))
+
+        bpath = Path(backup_path)
+        if not bpath.is_absolute():
+            bpath = self.backup_manager.backup_dir / bpath
+        if not bpath.is_file():
+            return ToolResult(success=False, message=f"Backup file not found: '{bpath}'.")
+
+        if not confirmed:
+            return ToolResult(
+                success=False,
+                message=f"Confirmation required to restore backup onto '{target.name}'.",
+                requires_confirmation=True,
+                confirmation_prompt=(
+                    f"Are you sure you want to restore backup onto {target.name}? "
+                    f"Say 'Yes, restore {target.name}' to confirm."
+                ),
+                confirmation_keywords=[target.name, "restore"],
+            )
+
+        self.backup_manager.restore_backup(bpath, target)
+        record = ChangeRecord(
+            action="restore",
+            path=str(target),
+            backup_path=str(bpath),
+            summary=f"Restored {target.name} from backup",
+        )
+        self.changes.append(record)
+        return ToolResult(
+            success=True,
+            message=f"Restored '{target.name}' from '{bpath.name}'.",
+            data={"path": str(target), "backup_path": str(bpath)},
         )

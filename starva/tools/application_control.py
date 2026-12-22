@@ -15,7 +15,7 @@ from starva.tools.tool_registry import ToolResult
 
 logger = logging.getLogger(__name__)
 
-# Built-in Windows executables / URI schemes for standard apps
+# Built-in Windows executables, URI schemes, and validated web app URLs
 BUILTIN_LAUNCH_TARGETS: Dict[str, List[str]] = {
     "notepad": ["notepad.exe"],
     "calculator": ["calc.exe"],
@@ -24,20 +24,24 @@ BUILTIN_LAUNCH_TARGETS: Dict[str, List[str]] = {
     "taskmgr": ["taskmgr.exe"],
     "powershell": ["powershell.exe"],
     "cmd": ["cmd.exe"],
+    "windows_terminal": ["wt.exe"],
     "vscode": ["code.cmd", "code", "Code.exe"],
     "chrome": ["chrome.exe"],
+    "microsoft_edge": ["msedge.exe"],
     "spotify": ["Spotify.exe"],
     "android_studio": ["studio64.exe"],
     "pycharm": ["pycharm64.exe"],
+    "linkedin": ["https://www.linkedin.com"],
 }
 
 
 def _common_windows_install_paths() -> Dict[str, List[Path]]:
-    """Return common Windows installation paths for popular apps."""
+    """Return common Windows installation paths and App Execution Aliases."""
     local_app = Path(os.environ.get("LOCALAPPDATA", ""))
     roaming_app = Path(os.environ.get("APPDATA", ""))
     prog_files = Path(os.environ.get("PROGRAMFILES", "C:/Program Files"))
     prog_files_x86 = Path(os.environ.get("PROGRAMFILES(X86)", "C:/Program Files (x86)"))
+    win_apps = local_app / "Microsoft" / "WindowsApps"
 
     return {
         "vscode": [
@@ -49,9 +53,17 @@ def _common_windows_install_paths() -> Dict[str, List[Path]]:
             prog_files_x86 / "Google" / "Chrome" / "Application" / "chrome.exe",
             local_app / "Google" / "Chrome" / "Application" / "chrome.exe",
         ],
+        "microsoft_edge": [
+            prog_files_x86 / "Microsoft" / "Edge" / "Application" / "msedge.exe",
+            prog_files / "Microsoft" / "Edge" / "Application" / "msedge.exe",
+            local_app / "Microsoft" / "Edge" / "Application" / "msedge.exe",
+        ],
+        "windows_terminal": [
+            win_apps / "wt.exe",
+        ],
         "spotify": [
+            win_apps / "Spotify.exe",
             roaming_app / "Spotify" / "Spotify.exe",
-            local_app / "Microsoft" / "WindowsApps" / "Spotify.exe",
         ],
         "android_studio": [
             prog_files / "Android" / "Android Studio" / "bin" / "studio64.exe",
@@ -61,6 +73,53 @@ def _common_windows_install_paths() -> Dict[str, List[Path]]:
             prog_files / "JetBrains" / "PyCharm Community Edition" / "bin" / "pycharm64.exe",
         ],
     }
+
+
+def _lookup_windows_registry_app_path(exe_name: str) -> Optional[str]:
+    """Check HKLM and HKCU Windows App Paths registry for `exe_name`."""
+    if sys.platform != "win32":
+        return None
+    try:
+        import winreg
+    except ImportError:
+        return None
+
+    subkey = rf"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{exe_name}"
+    for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            with winreg.OpenKey(root, subkey) as key:
+                val, _ = winreg.QueryValueEx(key, "")
+                if val:
+                    cleaned = str(val).strip().strip('"')
+                    if Path(cleaned).is_file():
+                        return cleaned
+        except OSError:
+            continue
+    return None
+
+
+def _lookup_start_menu_shortcut(search_names: List[str]) -> Optional[str]:
+    """Search Windows Start Menu .lnk shortcuts matching any name in `search_names`."""
+    if sys.platform != "win32":
+        return None
+
+    roots = [
+        Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs",
+        Path(os.environ.get("PROGRAMDATA", "C:/ProgramData")) / "Microsoft" / "Windows" / "Start Menu" / "Programs",
+    ]
+    targets = [n.lower() for n in search_names if n]
+
+    for root in roots:
+        if not root.is_dir():
+            continue
+        try:
+            for lnk in root.rglob("*.lnk"):
+                stem = lnk.stem.lower()
+                if any(t == stem or t in stem for t in targets):
+                    return str(lnk)
+        except OSError:
+            continue
+    return None
 
 
 class ApplicationControl:
@@ -92,7 +151,7 @@ class ApplicationControl:
         return None
 
     def find_executable(self, app_id: str) -> Optional[str]:
-        """Resolve an executable path or Windows URI target for a validated app_id."""
+        """Resolve an executable path, Start Menu shortcut, or URI for a validated app_id."""
         key = app_id.lower()
 
         # 1. User-configured custom path
@@ -103,25 +162,38 @@ class ApplicationControl:
                 return str(custom_path)
             return None
 
-        # 2. Windows URI schemes (e.g. ms-settings:)
+        # 2. Windows URI schemes (ms-settings:) or validated web app URLs (https://...)
         targets = BUILTIN_LAUNCH_TARGETS.get(key, [])
         for target in targets:
-            if target.endswith(":"):
+            if target.endswith(":") or target.startswith("https://"):
                 return target
 
-        # 3. System PATH lookup via shutil.which
+        # 3. System PATH & App Execution Aliases via shutil.which
         for target in targets:
             found = shutil.which(target)
             if found:
                 return found
 
-        # 4. Common Windows installation directories
+        # 4. Windows Registry App Paths
+        for target in targets:
+            if target.lower().endswith(".exe"):
+                reg_path = _lookup_windows_registry_app_path(target)
+                if reg_path:
+                    return reg_path
+
+        # 5. Common Windows installation directories & WindowsApps execution aliases
         for candidate in _common_windows_install_paths().get(key, []):
             try:
                 if candidate.is_file():
                     return str(candidate)
             except OSError:
                 continue
+
+        # 6. Windows Start Menu shortcuts (.lnk)
+        shortcut_names = [key.replace("_", " ")] + list(self.aliases.get(key, []))
+        lnk_path = _lookup_start_menu_shortcut(shortcut_names)
+        if lnk_path:
+            return lnk_path
 
         return None
 
@@ -154,11 +226,11 @@ class ApplicationControl:
             )
 
         try:
-            if target.endswith(":"):
+            if target.endswith(":") or target.startswith("https://") or target.lower().endswith(".lnk"):
                 if sys.platform == "win32":
                     os.startfile(target)  # type: ignore[attr-defined]
                 else:
-                    return ToolResult(success=False, message="URI launch is only supported on Windows.")
+                    return ToolResult(success=False, message="URI/shortcut launch is only supported on Windows.")
             else:
                 creationflags = subprocess.DETACHED_PROCESS if sys.platform == "win32" else 0
                 subprocess.Popen(

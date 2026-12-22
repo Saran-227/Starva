@@ -36,6 +36,7 @@ class AudioInput:
         silence_threshold: float = 0.015,
         silence_duration: float = 1.5,
         max_recording_duration: float = 30.0,
+        normalize_audio: bool = True,
     ) -> None:
         self.device_id = device_id
         self.sample_rate = sample_rate
@@ -45,6 +46,7 @@ class AudioInput:
         self.silence_threshold = silence_threshold
         self.silence_duration = silence_duration
         self.max_recording_duration = max_recording_duration
+        self.normalize_audio = normalize_audio
 
         self._stream: Optional[sd.InputStream] = None
         self._vad = VoiceActivityDetector(
@@ -163,7 +165,14 @@ class AudioInput:
         if not frames or not self._vad.has_valid_speech():
             return None
 
-        return np.concatenate(frames).astype(np.float32, copy=False)
+        combined = np.concatenate(frames).astype(np.float32, copy=False)
+        if self.normalize_audio:
+            peak = float(np.max(np.abs(combined)))
+            if 1e-4 < peak < 0.7:
+                # Gently normalize quiet mic audio without clipping
+                gain = min(0.85 / peak, 6.0)
+                combined = np.clip(combined * gain, -1.0, 1.0).astype(np.float32, copy=False)
+        return combined
 
     def close(self) -> None:
         """Stop and close the active microphone stream cleanly."""

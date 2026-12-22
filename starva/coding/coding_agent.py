@@ -93,4 +93,31 @@ def register_coding_tools(registry: ToolRegistry, config: CodingConfig) -> Codin
         handler=agent.editor.get_change_summary,
     ))
 
+    registry.register(ToolDefinition(
+        name="delete_code_file",
+        description="Move a code file in an authorized workspace to the Recycle Bin after backup and confirmation.",
+        parameters={
+            "type": "object",
+            "properties": {"path": {"type": "string", "description": "Path to file to delete."}},
+            "required": ["path"],
+        },
+        permission_level=PermissionLevel.HIGH,
+        handler=agent.editor.delete_code_file,
+    ))
+
+    registry.register(ToolDefinition(
+        name="restore_code_backup",
+        description="Restore a code file from a backup snapshot (requires confirmation).",
+        parameters={
+            "type": "object",
+            "properties": {
+                "backup_path": {"type": "string", "description": "Path or filename of the backup."},
+                "target_path": {"type": "string", "description": "Target workspace file path."},
+            },
+            "required": ["backup_path", "target_path"],
+        },
+        permission_level=PermissionLevel.HIGH,
+        handler=agent.editor.restore_code_backup,
+    ))
+
     return agent

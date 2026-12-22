@@ -75,6 +75,15 @@ class VoiceConfig:
     tts_engine: str = "piper"
     piper_model_path: str = "models/piper/en_US-lessac-medium.onnx"
     speech_speed: float = 1.0
+    initial_prompt: str = (
+        "STARVA, Open Spotify, Open Microsoft Edge, Open Google Chrome, "
+        "Open Visual Studio Code, Open Windows Terminal, Open LinkedIn, "
+        "Open Notepad, Open Calculator, Open File Explorer, Open Settings, "
+        "Open Task Manager, kholo, chalao, band karo."
+    )
+    whisper_vad_filter: bool = False
+    normalize_audio: bool = True
+    enable_command_correction: bool = True
 
 
 def _default_application_aliases() -> Dict[str, List[str]]:
@@ -82,16 +91,19 @@ def _default_application_aliases() -> Dict[str, List[str]]:
     return {
         "vscode": ["code", "visual studio code", "vs code", "vscode"],
         "chrome": ["chrome", "google chrome"],
+        "microsoft_edge": ["edge", "microsoft edge", "ms edge", "msedge"],
+        "windows_terminal": ["windows terminal", "terminal", "wt"],
         "notepad": ["notepad", "text editor"],
         "calculator": ["calculator", "calc"],
         "explorer": ["explorer", "file explorer", "files"],
         "settings": ["settings", "windows settings"],
         "taskmgr": ["task manager", "taskmgr"],
         "powershell": ["powershell", "windows powershell"],
-        "cmd": ["command prompt", "cmd", "terminal"],
+        "cmd": ["command prompt", "cmd"],
         "spotify": ["spotify"],
         "android_studio": ["android studio"],
         "pycharm": ["pycharm"],
+        "linkedin": ["linkedin", "linked in"],
     }
 
 
@@ -211,6 +223,10 @@ class AppConfig:
                 "tts_engine": self.voice.tts_engine,
                 "piper_model_path": self.voice.piper_model_path,
                 "speech_speed": self.voice.speech_speed,
+                "initial_prompt": self.voice.initial_prompt,
+                "whisper_vad_filter": self.voice.whisper_vad_filter,
+                "normalize_audio": self.voice.normalize_audio,
+                "enable_command_correction": self.voice.enable_command_correction,
             },
             "desktop": {
                 "enabled": self.desktop.enabled,
@@ -430,6 +446,10 @@ def load_config(config_path: Optional[str | Path] = None) -> AppConfig:
             tts_engine=str(voice_data.get("tts_engine", "piper")).lower(),
             piper_model_path=str(voice_data.get("piper_model_path", "models/piper/en_US-lessac-medium.onnx")),
             speech_speed=float(voice_data.get("speech_speed", 1.0)),
+            initial_prompt=str(voice_data.get("initial_prompt", VoiceConfig.initial_prompt)),
+            whisper_vad_filter=bool(voice_data.get("whisper_vad_filter", False)),
+            normalize_audio=bool(voice_data.get("normalize_audio", True)),
+            enable_command_correction=bool(voice_data.get("enable_command_correction", True)),
         ),
         desktop=DesktopConfig(
             enabled=bool(desktop_data.get("enabled", True)),

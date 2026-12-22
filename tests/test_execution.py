@@ -8,8 +8,10 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from starva.coding.workspace_manager import WorkspaceManager
+from starva.config import ExecutionConfig
 from starva.execution.command_registry import CommandRegistry, CommandSpec, CommandValidationError
-from starva.execution.command_runner import CommandRunner
+from starva.execution.command_runner import CommandRunner, register_execution_tools
+from starva.tools.tool_registry import ToolRegistry
 
 
 class TestCommandSecurity:
@@ -74,3 +76,17 @@ class TestCommandSecurity:
         res = runner.execute_spec(spec, workspace=str(ws), confirmed=True, timeout=1)
         assert res.success is False
         assert "timed out" in res.message.lower()
+
+    def test_register_execution_tools_includes_npm_and_cpp(self, tmp_path):
+        ws = tmp_path / "ws"
+        ws.mkdir()
+        wm = WorkspaceManager([ws])
+        reg = ToolRegistry()
+        runner = register_execution_tools(reg, ExecutionConfig(), wm)
+        names = {t["name"] for t in reg.list_tools()}
+        assert {"run_pytest", "run_python_script", "run_git_readonly", "run_npm", "compile_cpp"}.issubset(names)
+
+        # Unconfigured C++ compiler returns clean error
+        res_cpp = runner.compile_cpp("main.cpp", workspace=str(ws))
+        assert res_cpp.success is False
+        assert "compiler" in res_cpp.message.lower()

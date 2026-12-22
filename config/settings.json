@@ -23,7 +23,7 @@
   "voice": {
     "enabled": true,
     "stt_engine": "faster-whisper",
-    "whisper_model": "base",
+    "whisper_model": "small",
     "stt_language": "auto",
     "compute_device": "auto",
     "mic_device_id": null,
@@ -34,7 +34,11 @@
     "max_recording_duration": 30.0,
     "tts_engine": "piper",
     "piper_model_path": "models/piper/en_US-lessac-medium.onnx",
-    "speech_speed": 1.0
+    "speech_speed": 1.0,
+    "initial_prompt": "STARVA, Open Spotify, Open Microsoft Edge, Open Google Chrome, Open Visual Studio Code, Open Windows Terminal, Open LinkedIn, Open Notepad, Open Calculator, Open File Explorer, Open Settings, Open Task Manager, kholo, chalao, band karo.",
+    "whisper_vad_filter": false,
+    "normalize_audio": true,
+    "enable_command_correction": true
   },
   "desktop": {
     "enabled": true,
@@ -50,16 +54,19 @@
     "application_aliases": {
       "vscode": ["code", "visual studio code", "vs code", "vscode"],
       "chrome": ["chrome", "google chrome"],
+      "microsoft_edge": ["edge", "microsoft edge", "ms edge", "msedge"],
+      "windows_terminal": ["windows terminal", "terminal", "wt"],
       "notepad": ["notepad", "text editor"],
       "calculator": ["calculator", "calc"],
       "explorer": ["explorer", "file explorer", "files"],
       "settings": ["settings", "windows settings"],
       "taskmgr": ["task manager", "taskmgr"],
       "powershell": ["powershell", "windows powershell"],
-      "cmd": ["command prompt", "cmd", "terminal"],
+      "cmd": ["command prompt", "cmd"],
       "spotify": ["spotify"],
       "android_studio": ["android studio"],
-      "pycharm": ["pycharm"]
+      "pycharm": ["pycharm"],
+      "linkedin": ["linkedin", "linked in"]
     }
   },
   "browser": {

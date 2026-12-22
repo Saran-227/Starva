@@ -2,6 +2,7 @@
 
 from starva.voice.audio_input import AudioInput, MicrophoneError
 from starva.voice.audio_output import AudioOutput, AudioOutputError
+from starva.voice.command_corrector import CommandCorrector, CorrectionResult
 from starva.voice.speech_to_text import SpeechToText, SpeechToTextError, TranscriptionResult
 from starva.voice.text_to_speech import (
     SynthesizedAudio,
@@ -16,6 +17,8 @@ __all__ = [
     "AudioInput",
     "AudioOutput",
     "AudioOutputError",
+    "CommandCorrector",
+    "CorrectionResult",
     "MicrophoneError",
     "SpeechToText",
     "SpeechToTextError",

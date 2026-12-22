@@ -36,10 +36,14 @@ class SpeechToText:
         model_size: str = "base",
         language: Optional[str] = "auto",
         compute_device: str = "auto",
+        initial_prompt: Optional[str] = None,
+        vad_filter: bool = False,
     ) -> None:
         self.model_size = model_size.strip().lower()
         self.language = (language or "auto").strip().lower()
         self.compute_device = compute_device.strip().lower()
+        self.initial_prompt = initial_prompt
+        self.vad_filter = vad_filter
         self._model = None
         self._active_device: Optional[str] = None
         self._active_compute_type: Optional[str] = None
@@ -47,7 +51,7 @@ class SpeechToText:
     @property
     def whisper_language(self) -> Optional[str]:
         """Return language code for Faster-Whisper, or None for auto-detection."""
-        if not self.language or self.language == "auto":
+        if not self.language or self.language in {"auto", "hinglish"}:
             return None
         return self.language
 
@@ -163,12 +167,16 @@ class SpeechToText:
     def _run_transcribe(self, audio_f32: np.ndarray) -> TranscriptionResult:
         """Execute WhisperModel.transcribe and collect segments."""
         assert self._model is not None
-        segments, info = self._model.transcribe(
-            audio_f32,
-            language=self.whisper_language,
-            beam_size=5,
-            vad_filter=True,
-        )
+        kwargs = {
+            "language": self.whisper_language,
+            "beam_size": 5,
+            "vad_filter": self.vad_filter,
+            "condition_on_previous_text": False,
+        }
+        if self.initial_prompt:
+            kwargs["initial_prompt"] = self.initial_prompt
+
+        segments, info = self._model.transcribe(audio_f32, **kwargs)
         text_parts = [seg.text.strip() for seg in segments if seg.text and seg.text.strip()]
         full_text = " ".join(text_parts).strip()
 

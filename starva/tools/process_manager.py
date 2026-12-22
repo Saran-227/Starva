@@ -15,6 +15,8 @@ logger = logging.getLogger(__name__)
 VALIDATED_PROCESS_NAMES: Dict[str, List[str]] = {
     "vscode": ["code.exe"],
     "chrome": ["chrome.exe"],
+    "microsoft_edge": ["msedge.exe"],
+    "windows_terminal": ["windowsterminal.exe", "wt.exe"],
     "notepad": ["notepad.exe"],
     "calculator": ["calculatorapp.exe", "calc.exe"],
     "explorer": ["explorer.exe"],
@@ -28,7 +30,7 @@ VALIDATED_PROCESS_NAMES: Dict[str, List[str]] = {
 }
 
 # Apps that commonly hold unsaved user work and should ask before force-closing
-UNSAVED_WORK_APPS = {"notepad", "vscode", "pycharm", "android_studio", "chrome"}
+UNSAVED_WORK_APPS = {"notepad", "vscode", "pycharm", "android_studio", "chrome", "microsoft_edge"}
 
 
 class ProcessManager:

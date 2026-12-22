@@ -29,6 +29,7 @@ from starva.config import AppConfig, load_config
 from starva.state import AgentStatus, StateManager, setup_logging
 from starva.voice.audio_input import AudioInput, MicrophoneError
 from starva.voice.audio_output import AudioOutput, AudioOutputError
+from starva.voice.command_corrector import CommandCorrector
 from starva.voice.speech_to_text import SpeechToText, SpeechToTextError
 from starva.voice.text_to_speech import (
     TextToSpeech,
@@ -110,11 +111,14 @@ class VoiceController:
             silence_threshold=v.silence_threshold,
             silence_duration=v.silence_duration,
             max_recording_duration=v.max_recording_duration,
+            normalize_audio=v.normalize_audio,
         )
         self.stt = stt or SpeechToText(
             model_size=v.whisper_model,
             language=v.stt_language,
             compute_device=v.compute_device,
+            initial_prompt=v.initial_prompt,
+            vad_filter=v.whisper_vad_filter,
         )
         self.tts = tts or TextToSpeech(
             model_path=v.piper_model_path,
@@ -123,6 +127,8 @@ class VoiceController:
         self.audio_output = audio_output or AudioOutput(
             device_id=v.output_device_id,
         )
+        self.command_corrector = CommandCorrector(self.config.desktop.application_aliases)
+        self._pending_clarification_cmd: Optional[str] = None
 
     def _print_status(self, label: str, message: str, color: str = Fore.CYAN) -> None:
         print(f"{color}[{label}]{Style.RESET_ALL} {message}")
@@ -266,6 +272,43 @@ class VoiceController:
             self._stop_event.set()
             return False
 
+        # Step 3b: Pending clarification handling ("Did you mean Spotify?" -> "Yes")
+        if self._pending_clarification_cmd is not None:
+            norm_reply = re.sub(r"[^\w\s]", "", user_text.lower()).strip()
+            if norm_reply in {"yes", "yeah", "yep", "correct", "sure", "ok", "okay", "haan", "ha"}:
+                user_text = self._pending_clarification_cmd
+                self._pending_clarification_cmd = None
+                logger.info("Clarification accepted; executing '%s'", user_text)
+            elif norm_reply in {"no", "nope", "cancel", "nahi", "nah"}:
+                self._pending_clarification_cmd = None
+                self.speak_response("Okay, cancelled.")
+                return not self._stop_event.is_set()
+            else:
+                self._pending_clarification_cmd = None
+
+        # Step 3c: Command-aware STT correction
+        if self.config.voice.enable_command_correction:
+            corr = self.command_corrector.correct(user_text)
+            if corr.needs_clarification:
+                self._pending_clarification_cmd = corr.corrected_text
+                logger.info(
+                    "Uncertain command '%s' -> suggested '%s' (conf=%.2f); asking clarification.",
+                    corr.original_text,
+                    corr.corrected_text,
+                    corr.confidence,
+                )
+                print(f"{Fore.GREEN}STARVA:{Style.RESET_ALL} {corr.clarification_prompt}")
+                self.speak_response(corr.clarification_prompt)
+                return not self._stop_event.is_set()
+            if corr.was_corrected:
+                logger.info(
+                    "Corrected command: '%s' -> '%s' (conf=%.2f)",
+                    corr.original_text,
+                    corr.corrected_text,
+                    corr.confidence,
+                )
+                user_text = corr.corrected_text
+
         # Step 4: Think (existing StarvaAgent + Ollama)
         self._print_status("STATUS", "Thinking...")
         try:
@@ -340,13 +383,15 @@ class VoiceController:
         return 0
 
     def cleanup(self) -> None:
-        """Release all audio resources, models, and runtime state."""
+        """Release all audio resources, models, browser session, and runtime state."""
         self._running = False
         self._stop_event.set()
         self.audio_output.stop()
         self.audio_input.close()
         self.stt.unload()
         self.tts.unload()
+        if hasattr(self.agent, "close"):
+            self.agent.close()
         self.state_manager.cleanup()
         self._print_status("SHUTDOWN", "Voice resources released. STARVA stopped cleanly.", Fore.GREEN)
         logger.info("VoiceController cleaned up and stopped (PID: %d).", self.pid)

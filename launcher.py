@@ -5,7 +5,8 @@ Usage:
     python launcher.py start   - Start STARVA as a background process
     python launcher.py stop    - Stop the running STARVA process
     python launcher.py status  - Check current status and diagnostics
-    python launcher.py run     - Run interactively in the current terminal
+    python launcher.py run     - Run interactively in the current terminal (text mode)
+    python launcher.py voice   - Run interactively in offline voice mode
 """
 
 import sys

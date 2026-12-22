@@ -19,6 +19,21 @@
   "process": {
     "pid_file": "data/starva.pid",
     "state_file": "data/state.json"
+  },
+  "voice": {
+    "enabled": true,
+    "stt_engine": "faster-whisper",
+    "whisper_model": "base",
+    "stt_language": "auto",
+    "compute_device": "auto",
+    "mic_device_id": null,
+    "output_device_id": null,
+    "sample_rate": 16000,
+    "silence_threshold": 0.015,
+    "silence_duration": 1.5,
+    "max_recording_duration": 30.0,
+    "tts_engine": "piper",
+    "piper_model_path": "models/piper/en_US-lessac-medium.onnx",
+    "speech_speed": 1.0
   }
 }
-

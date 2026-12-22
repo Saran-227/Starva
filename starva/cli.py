@@ -239,6 +239,26 @@ def run_interactive_foreground(config: AppConfig) -> int:
     return 0
 
 
+def run_voice_mode(
+    config: AppConfig,
+    override_model: Optional[str] = None,
+    override_language: Optional[str] = None,
+    override_mic_id: Optional[int] = None,
+) -> int:
+    """Run STARVA in interactive half-duplex voice mode."""
+    from starva.voice.voice_controller import VoiceController
+
+    if override_model:
+        config.ollama.model = override_model
+    if override_language:
+        config.voice.stt_language = override_language
+    if override_mic_id is not None:
+        config.voice.mic_device_id = override_mic_id
+
+    controller = VoiceController(config=config)
+    return controller.run()
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the CLI argument parser."""
     parser = argparse.ArgumentParser(
@@ -270,6 +290,27 @@ def build_parser() -> argparse.ArgumentParser:
     # run command (foreground direct execution)
     subparsers.add_parser("run", help="Run STARVA directly in the current terminal")
 
+    # voice command (Phase 2: interactive voice mode)
+    voice_parser = subparsers.add_parser("voice", help="Run STARVA in offline voice mode")
+    voice_parser.add_argument(
+        "--model",
+        type=str,
+        default=None,
+        help="Override the Ollama LLM model to use",
+    )
+    voice_parser.add_argument(
+        "--language",
+        type=str,
+        default=None,
+        help="Override STT language (e.g. auto, en, hi)",
+    )
+    voice_parser.add_argument(
+        "--mic-id",
+        type=int,
+        default=None,
+        help="Override microphone device ID",
+    )
+
     return parser
 
 
@@ -300,6 +341,13 @@ def main(argv: Optional[List[str]] = None) -> int:
         return get_status(config)
     elif args.command == "run":
         return run_interactive_foreground(config)
+    elif args.command == "voice":
+        return run_voice_mode(
+            config,
+            override_model=getattr(args, "model", None),
+            override_language=getattr(args, "language", None),
+            override_mic_id=getattr(args, "mic_id", None),
+        )
     else:
         parser.print_help()
         return 1

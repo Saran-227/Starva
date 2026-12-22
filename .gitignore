@@ -25,6 +25,9 @@ logs/*.log
 data/*.pid
 data/*.json
 !data/.gitkeep
+models/
+*.wav
+
 
 # IDE & OS
 .vscode/

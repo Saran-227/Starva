@@ -178,6 +178,50 @@ class OllamaBrain:
             except (ValueError, KeyError) as e:
                 raise OllamaResponseError(f"Malformed JSON response from Ollama: {e}") from e
 
+    def chat_with_tools(
+        self,
+        messages: List[Dict[str, Any]],
+        tools: Optional[List[Dict[str, Any]]] = None,
+    ) -> Dict[str, Any]:
+        """Send messages with optional structured tool definitions to Ollama /api/chat.
+
+        Returns the raw assistant message dict, which may contain 'content' and/or 'tool_calls'.
+        """
+        endpoint = f"{self.base_url}/api/chat"
+        payload: Dict[str, Any] = {
+            "model": self.model,
+            "messages": messages,
+            "stream": False,
+        }
+        if tools:
+            payload["tools"] = tools
+
+        try:
+            resp = self._session.post(
+                endpoint,
+                json=payload,
+                timeout=self.timeout_tuple,
+                stream=False,
+            )
+            resp.raise_for_status()
+        except ConnectionError as e:
+            logger.error("Connection failed while sending tool chat to Ollama: %s", e)
+            raise OllamaConnectionError(f"Connection lost to Ollama at {self.base_url}.") from e
+        except Timeout as e:
+            logger.error("Tool chat request to Ollama timed out: %s", e)
+            raise OllamaTimeoutError("Chat request to Ollama timed out.") from e
+        except HTTPError as e:
+            status = resp.status_code if "resp" in locals() else "unknown"
+            if status == 404:
+                raise OllamaModelNotFoundError(f"Model '{self.model}' not found on Ollama server.") from e
+            raise OllamaResponseError(f"Ollama returned HTTP error {status}: {e}") from e
+
+        try:
+            data = resp.json()
+            return dict(data.get("message", {}))
+        except (ValueError, TypeError) as e:
+            raise OllamaResponseError(f"Malformed JSON response from Ollama: {e}") from e
+
     def _stream_chat_response(self, response: requests.Response) -> Generator[str, None, None]:
         """Yield tokens from a streaming chat response."""
         try:

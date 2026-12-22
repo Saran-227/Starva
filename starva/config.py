@@ -6,7 +6,7 @@ import json
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
 logger = logging.getLogger(__name__)
@@ -77,6 +77,40 @@ class VoiceConfig:
     speech_speed: float = 1.0
 
 
+def _default_application_aliases() -> Dict[str, List[str]]:
+    """Default Windows application aliases."""
+    return {
+        "vscode": ["code", "visual studio code", "vs code", "vscode"],
+        "chrome": ["chrome", "google chrome"],
+        "notepad": ["notepad", "text editor"],
+        "calculator": ["calculator", "calc"],
+        "explorer": ["explorer", "file explorer", "files"],
+        "settings": ["settings", "windows settings"],
+        "taskmgr": ["task manager", "taskmgr"],
+        "powershell": ["powershell", "windows powershell"],
+        "cmd": ["command prompt", "cmd", "terminal"],
+        "spotify": ["spotify"],
+        "android_studio": ["android studio"],
+        "pycharm": ["pycharm"],
+    }
+
+
+@dataclass
+class DesktopConfig:
+    """Desktop control, file management, and safety settings (Phase 3)."""
+    enabled: bool = True
+    screenshot_dir: str = "data/screenshots"
+    confirmation_timeout: int = 30
+    require_confirmation_for_moderate: bool = False
+    mouse_move_duration: float = 0.2
+    mouse_failsafe: bool = True
+    max_type_length: int = 500
+    max_scroll_amount: int = 20
+    allowed_directories: List[str] = field(default_factory=list)
+    custom_application_paths: Dict[str, str] = field(default_factory=dict)
+    application_aliases: Dict[str, List[str]] = field(default_factory=_default_application_aliases)
+
+
 @dataclass
 class AppConfig:
     """Root configuration holding all sub-configurations."""
@@ -85,6 +119,7 @@ class AppConfig:
     logging: LoggingConfig = field(default_factory=LoggingConfig)
     process: ProcessConfig = field(default_factory=ProcessConfig)
     voice: VoiceConfig = field(default_factory=VoiceConfig)
+    desktop: DesktopConfig = field(default_factory=DesktopConfig)
 
     def to_dict(self) -> Dict[str, Any]:
         """Convert configuration to dictionary."""
@@ -125,6 +160,19 @@ class AppConfig:
                 "tts_engine": self.voice.tts_engine,
                 "piper_model_path": self.voice.piper_model_path,
                 "speech_speed": self.voice.speech_speed,
+            },
+            "desktop": {
+                "enabled": self.desktop.enabled,
+                "screenshot_dir": self.desktop.screenshot_dir,
+                "confirmation_timeout": self.desktop.confirmation_timeout,
+                "require_confirmation_for_moderate": self.desktop.require_confirmation_for_moderate,
+                "mouse_move_duration": self.desktop.mouse_move_duration,
+                "mouse_failsafe": self.desktop.mouse_failsafe,
+                "max_type_length": self.desktop.max_type_length,
+                "max_scroll_amount": self.desktop.max_scroll_amount,
+                "allowed_directories": self.desktop.allowed_directories,
+                "custom_application_paths": self.desktop.custom_application_paths,
+                "application_aliases": self.desktop.application_aliases,
             },
         }
 
@@ -213,6 +261,22 @@ def validate_config(config: AppConfig) -> None:
     if not (0.25 <= config.voice.speech_speed <= 3.0):
         raise ConfigError("Voice speech_speed must be between 0.25 and 3.0.")
 
+    # Desktop validation
+    if not config.desktop.screenshot_dir or not config.desktop.screenshot_dir.strip():
+        raise ConfigError("Desktop screenshot_dir cannot be empty.")
+
+    if config.desktop.confirmation_timeout <= 0:
+        raise ConfigError("Desktop confirmation_timeout must be a positive integer.")
+
+    if config.desktop.mouse_move_duration < 0:
+        raise ConfigError("Desktop mouse_move_duration cannot be negative.")
+
+    if config.desktop.max_type_length <= 0:
+        raise ConfigError("Desktop max_type_length must be a positive integer.")
+
+    if config.desktop.max_scroll_amount <= 0:
+        raise ConfigError("Desktop max_scroll_amount must be a positive integer.")
+
 
 def load_config(config_path: Optional[str | Path] = None) -> AppConfig:
     """Load configuration from a JSON file, falling back to sensible defaults.
@@ -247,6 +311,7 @@ def load_config(config_path: Optional[str | Path] = None) -> AppConfig:
     logging_data = data.get("logging", {})
     process_data = data.get("process", {})
     voice_data = data.get("voice", {})
+    desktop_data = data.get("desktop", {})
 
     config = AppConfig(
         ollama=OllamaConfig(
@@ -290,6 +355,21 @@ def load_config(config_path: Optional[str | Path] = None) -> AppConfig:
             tts_engine=str(voice_data.get("tts_engine", "piper")).lower(),
             piper_model_path=str(voice_data.get("piper_model_path", "models/piper/en_US-lessac-medium.onnx")),
             speech_speed=float(voice_data.get("speech_speed", 1.0)),
+        ),
+        desktop=DesktopConfig(
+            enabled=bool(desktop_data.get("enabled", True)),
+            screenshot_dir=str(desktop_data.get("screenshot_dir", "data/screenshots")),
+            confirmation_timeout=int(desktop_data.get("confirmation_timeout", 30)),
+            require_confirmation_for_moderate=bool(desktop_data.get("require_confirmation_for_moderate", False)),
+            mouse_move_duration=float(desktop_data.get("mouse_move_duration", 0.2)),
+            mouse_failsafe=bool(desktop_data.get("mouse_failsafe", True)),
+            max_type_length=int(desktop_data.get("max_type_length", 500)),
+            max_scroll_amount=int(desktop_data.get("max_scroll_amount", 20)),
+            allowed_directories=list(desktop_data.get("allowed_directories", [])),
+            custom_application_paths=dict(desktop_data.get("custom_application_paths", {})),
+            application_aliases=dict(
+                desktop_data.get("application_aliases", _default_application_aliases())
+            ),
         ),
     )
 

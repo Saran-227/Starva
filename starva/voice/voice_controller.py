@@ -95,6 +95,7 @@ class VoiceController:
             system_prompt=self.config.agent.system_prompt,
             max_history_turns=self.config.agent.max_history_turns,
             name=self.config.agent.name,
+            desktop_config=self.config.desktop,
         )
 
         v = self.config.voice

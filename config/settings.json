@@ -35,5 +35,31 @@
     "tts_engine": "piper",
     "piper_model_path": "models/piper/en_US-lessac-medium.onnx",
     "speech_speed": 1.0
+  },
+  "desktop": {
+    "enabled": true,
+    "screenshot_dir": "data/screenshots",
+    "confirmation_timeout": 30,
+    "require_confirmation_for_moderate": false,
+    "mouse_move_duration": 0.2,
+    "mouse_failsafe": true,
+    "max_type_length": 500,
+    "max_scroll_amount": 20,
+    "allowed_directories": [],
+    "custom_application_paths": {},
+    "application_aliases": {
+      "vscode": ["code", "visual studio code", "vs code", "vscode"],
+      "chrome": ["chrome", "google chrome"],
+      "notepad": ["notepad", "text editor"],
+      "calculator": ["calculator", "calc"],
+      "explorer": ["explorer", "file explorer", "files"],
+      "settings": ["settings", "windows settings"],
+      "taskmgr": ["task manager", "taskmgr"],
+      "powershell": ["powershell", "windows powershell"],
+      "cmd": ["command prompt", "cmd", "terminal"],
+      "spotify": ["spotify"],
+      "android_studio": ["android studio"],
+      "pycharm": ["pycharm"]
+    }
   }
 }

@@ -61,6 +61,7 @@ class StarvaApp:
             system_prompt=self.config.agent.system_prompt,
             max_history_turns=self.config.agent.max_history_turns,
             name=self.config.agent.name,
+            desktop_config=self.config.desktop,
         )
         self.pid = os.getpid()
         self.start_time = time.time()

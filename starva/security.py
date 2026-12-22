@@ -5,6 +5,14 @@ from __future__ import annotations
 import re
 from typing import Tuple
 
+from starva.safety.confirmation_manager import ConfirmationManager, PendingAction
+from starva.safety.path_validator import PathValidationError, PathValidator
+from starva.safety.permissions import (
+    PermissionDeniedError,
+    PermissionLevel,
+    PermissionPolicy,
+)
+
 # Blacklisted system-level commands that should never be executed blindly
 DANGEROUS_PATTERNS = [
     r"\brmdir\s+/[sS]\s+/[qQ]\s+[cC]:\\",
@@ -33,5 +41,19 @@ class SecurityPolicy:
         for pattern in DANGEROUS_PATTERNS:
             if re.search(pattern, prompt, re.IGNORECASE):
                 return False, "Input triggered a prohibited system-level safety check."
+        is_prohibited, reason = PermissionPolicy.is_prohibited_text(prompt)
+        if is_prohibited:
+            return False, reason
         return True, "Safe"
 
+
+__all__ = [
+    "ConfirmationManager",
+    "PathValidationError",
+    "PathValidator",
+    "PendingAction",
+    "PermissionDeniedError",
+    "PermissionLevel",
+    "PermissionPolicy",
+    "SecurityPolicy",
+]

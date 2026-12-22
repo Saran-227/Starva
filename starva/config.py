@@ -112,6 +112,52 @@ class DesktopConfig:
 
 
 @dataclass
+class BrowserConfig:
+    """Browser automation settings (Phase 4)."""
+    enabled: bool = True
+    headless: bool = False
+    default_timeout_ms: int = 15000
+    screenshot_dir: str = "data/screenshots"
+    blocked_domains: List[str] = field(default_factory=list)
+
+
+@dataclass
+class ResearchConfig:
+    """Web research settings (Phase 4)."""
+    enabled: bool = True
+    provider: str = "duckduckgo"
+    max_results: int = 5
+    request_timeout: int = 15
+    max_download_bytes: int = 2097152  # 2 MB
+
+
+@dataclass
+class CodingConfig:
+    """Autonomous coding workspace settings (Phase 4)."""
+    enabled: bool = True
+    authorized_workspaces: List[str] = field(default_factory=list)
+    backup_dir: str = "data/backups"
+    max_file_bytes: int = 524288  # 512 KB
+
+
+@dataclass
+class ExecutionConfig:
+    """Controlled command execution settings (Phase 4)."""
+    enabled: bool = True
+    default_timeout: int = 30
+    max_output_chars: int = 8000
+    cpp_compiler: str = ""
+
+
+@dataclass
+class PlannerConfig:
+    """Task planner limits (Phase 4)."""
+    max_steps: int = 8
+    max_iterations: int = 12
+    step_timeout: int = 60
+
+
+@dataclass
 class AppConfig:
     """Root configuration holding all sub-configurations."""
     ollama: OllamaConfig = field(default_factory=OllamaConfig)
@@ -120,6 +166,11 @@ class AppConfig:
     process: ProcessConfig = field(default_factory=ProcessConfig)
     voice: VoiceConfig = field(default_factory=VoiceConfig)
     desktop: DesktopConfig = field(default_factory=DesktopConfig)
+    browser: BrowserConfig = field(default_factory=BrowserConfig)
+    research: ResearchConfig = field(default_factory=ResearchConfig)
+    coding: CodingConfig = field(default_factory=CodingConfig)
+    execution: ExecutionConfig = field(default_factory=ExecutionConfig)
+    planner: PlannerConfig = field(default_factory=PlannerConfig)
 
     def to_dict(self) -> Dict[str, Any]:
         """Convert configuration to dictionary."""
@@ -277,6 +328,25 @@ def validate_config(config: AppConfig) -> None:
     if config.desktop.max_scroll_amount <= 0:
         raise ConfigError("Desktop max_scroll_amount must be a positive integer.")
 
+    # Phase 4 validation
+    if config.browser.default_timeout_ms <= 0:
+        raise ConfigError("Browser default_timeout_ms must be a positive integer.")
+
+    if config.research.max_results <= 0 or config.research.request_timeout <= 0:
+        raise ConfigError("Research max_results and request_timeout must be positive.")
+
+    if config.research.max_download_bytes <= 0:
+        raise ConfigError("Research max_download_bytes must be positive.")
+
+    if config.coding.max_file_bytes <= 0:
+        raise ConfigError("Coding max_file_bytes must be positive.")
+
+    if config.execution.default_timeout <= 0 or config.execution.max_output_chars <= 0:
+        raise ConfigError("Execution default_timeout and max_output_chars must be positive.")
+
+    if config.planner.max_steps <= 0 or config.planner.max_iterations <= 0 or config.planner.step_timeout <= 0:
+        raise ConfigError("Planner max_steps, max_iterations, and step_timeout must be positive.")
+
 
 def load_config(config_path: Optional[str | Path] = None) -> AppConfig:
     """Load configuration from a JSON file, falling back to sensible defaults.
@@ -312,6 +382,11 @@ def load_config(config_path: Optional[str | Path] = None) -> AppConfig:
     process_data = data.get("process", {})
     voice_data = data.get("voice", {})
     desktop_data = data.get("desktop", {})
+    browser_data = data.get("browser", {})
+    research_data = data.get("research", {})
+    coding_data = data.get("coding", {})
+    execution_data = data.get("execution", {})
+    planner_data = data.get("planner", {})
 
     config = AppConfig(
         ollama=OllamaConfig(
@@ -370,6 +445,37 @@ def load_config(config_path: Optional[str | Path] = None) -> AppConfig:
             application_aliases=dict(
                 desktop_data.get("application_aliases", _default_application_aliases())
             ),
+        ),
+        browser=BrowserConfig(
+            enabled=bool(browser_data.get("enabled", True)),
+            headless=bool(browser_data.get("headless", False)),
+            default_timeout_ms=int(browser_data.get("default_timeout_ms", 15000)),
+            screenshot_dir=str(browser_data.get("screenshot_dir", "data/screenshots")),
+            blocked_domains=list(browser_data.get("blocked_domains", [])),
+        ),
+        research=ResearchConfig(
+            enabled=bool(research_data.get("enabled", True)),
+            provider=str(research_data.get("provider", "duckduckgo")).strip().lower(),
+            max_results=int(research_data.get("max_results", 5)),
+            request_timeout=int(research_data.get("request_timeout", 15)),
+            max_download_bytes=int(research_data.get("max_download_bytes", 2097152)),
+        ),
+        coding=CodingConfig(
+            enabled=bool(coding_data.get("enabled", True)),
+            authorized_workspaces=list(coding_data.get("authorized_workspaces", [])),
+            backup_dir=str(coding_data.get("backup_dir", "data/backups")),
+            max_file_bytes=int(coding_data.get("max_file_bytes", 524288)),
+        ),
+        execution=ExecutionConfig(
+            enabled=bool(execution_data.get("enabled", True)),
+            default_timeout=int(execution_data.get("default_timeout", 30)),
+            max_output_chars=int(execution_data.get("max_output_chars", 8000)),
+            cpp_compiler=str(execution_data.get("cpp_compiler", "")),
+        ),
+        planner=PlannerConfig(
+            max_steps=int(planner_data.get("max_steps", 8)),
+            max_iterations=int(planner_data.get("max_iterations", 12)),
+            step_timeout=int(planner_data.get("step_timeout", 60)),
         ),
     )
 

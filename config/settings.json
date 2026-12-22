@@ -61,5 +61,36 @@
       "android_studio": ["android studio"],
       "pycharm": ["pycharm"]
     }
+  },
+  "browser": {
+    "enabled": true,
+    "headless": false,
+    "default_timeout_ms": 15000,
+    "screenshot_dir": "data/screenshots",
+    "blocked_domains": []
+  },
+  "research": {
+    "enabled": true,
+    "provider": "duckduckgo",
+    "max_results": 5,
+    "request_timeout": 15,
+    "max_download_bytes": 2097152
+  },
+  "coding": {
+    "enabled": true,
+    "authorized_workspaces": [],
+    "backup_dir": "data/backups",
+    "max_file_bytes": 524288
+  },
+  "execution": {
+    "enabled": true,
+    "default_timeout": 30,
+    "max_output_chars": 8000,
+    "cpp_compiler": ""
+  },
+  "planner": {
+    "max_steps": 8,
+    "max_iterations": 12,
+    "step_timeout": 60
   }
 }

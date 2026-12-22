@@ -1,127 +1,67 @@
 # STARVA - Local Autonomous AI Desktop Voice Agent
 
-STARVA is a free, offline-first autonomous AI desktop assistant for Windows 10/11. It combines **Ollama** (`qwen2.5:3b`) for local LLM reasoning and tool calling, **Faster-Whisper** for local Speech-to-Text, **Piper TTS** for local Text-to-Speech, and **controlled Windows desktop & file automation**—all running 100% locally with zero paid APIs.
+STARVA is a free, offline-first autonomous AI desktop assistant for Windows 10/11. It combines **Ollama** (`qwen2.5:3b`) for local LLM reasoning and tool calling, **Faster-Whisper** for local Speech-to-Text, **Piper TTS** for local Text-to-Speech, **PyAutoGUI** for desktop automation, and **Playwright + Controlled Coding/Execution** for autonomous browser, web research, and coding workflows.
 
 ---
 
 ## Architecture Overview
 
-### Phase 1: Core AI Brain & Terminal Controller
-- **Local Brain (`starva/brain.py`)**: Direct HTTP connection to Ollama (`/api/chat`, `/api/tags`, `/api/version`) including structured tool calling (`chat_with_tools`).
-- **Terminal Controller (`launcher.py` & `starva/cli.py`)**: Lifecycle commands (`start`, `stop`, `status`, `run`, `voice`) with PID tracking and `psutil` cleanup.
-
-### Phase 2: Voice Recognition & Speech Synthesis
-- Half-duplex voice pipeline (`starva/voice/`):
-  `Microphone (sounddevice) → VAD (vad.py) → Faster-Whisper (speech_to_text.py) → StarvaAgent → Piper TTS (text_to_speech.py) → Speakers (audio_output.py)`.
-- Microphone stream always closes before TTS playback so STARVA never hears itself.
-
-### Phase 3: Windows Desktop Control & Local File Management
-```text
-VOICE / TEXT INPUT
-    ↓
-EXISTING STARVA AGENT (starva/agent.py)
-    ↓
-OLLAMA STRUCTURED TOOL SELECTION (qwen2.5:3b)
-    ↓
-SECURITY & PERMISSION VALIDATION (starva/safety/)
-    ├── PermissionLevel (LOW / MODERATE / HIGH / PROHIBITED)
-    ├── PathValidator (allowlisted directories, traversal & system-path blocking)
-    └── ConfirmationManager (unambiguous, expiring confirmations)
-    ↓
-DESKTOP / FILE TOOL EXECUTION (starva/tools/)
-    ↓
-STRUCTURED TOOL RESULT → OLLAMA RESPONSE → USER (Text / Piper TTS)
-```
+- **Phase 1 — Core AI Brain & Terminal Controller**: `starva/brain.py`, `starva/cli.py`, `launcher.py`, `starva/config.py`, `starva/state.py`
+- **Phase 2 — Voice Recognition & Speech Synthesis**: Half-duplex `Microphone → VAD → Faster-Whisper → StarvaAgent → Piper TTS → Speakers` (`starva/voice/`)
+- **Phase 3 — Windows Desktop Control & Local File Management**: App control, mouse/keyboard, screenshots, and allowlisted file management (`starva/tools/`)
+- **Phase 4 — Autonomous Coding & Browser Agent**:
+  - **Browser Automation (`starva/browser/`)**: Playwright Chromium session manager, SSRF/redirect guards (`URLValidator`), untrusted-content sanitization (`PageExtractor`), and consequential-click/form confirmation.
+  - **Web Research (`starva/research/`)**: Free DuckDuckGo HTML search via `httpx` + `BeautifulSoup` (requires internet; no API key required).
+  - **Autonomous Coding (`starva/coding/`)**: Workspace-restricted code reader/editor (`WorkspaceManager` with symlink-escape blocking), atomic file writes (`os.replace`), timestamped pre-edit backups (`BackupManager`), and change tracking.
+  - **Controlled Command Execution (`starva/execution/`)**: `shell=False` allowlisted runner (`pytest`, workspace Python scripts, `npm test`/`run build`, configured C++ compiler, read-only `git`) with per-argument validation, timeouts, and process-tree cleanup.
+  - **Task Planner (`starva/planning/`)**: Bounded sequential planner (`max_steps`, `max_iterations`, `step_timeout`) preventing infinite tool loops.
 
 ---
 
-## Supported Desktop Operations
+## Security Architecture
 
-1. **Application Control (`starva/tools/application_control.py`, `process_manager.py`)**:
-   - Open apps by natural alias: `vscode`, `chrome`, `notepad`, `calculator`, `explorer`, `settings`, `taskmgr`, `powershell`, `cmd`, `spotify`, `android_studio`, `pycharm`.
-   - Close validated apps safely (never terminates arbitrary LLM-supplied process names; asks for confirmation before closing apps that may hold unsaved work).
-2. **Local File & Folder Management (`starva/tools/file_manager.py`)**:
-   - Folders: create, list, open in File Explorer, rename, move, delete (to Recycle Bin via `send2trash`).
-   - Files: create text/Python files, read text files, rename, copy, move, open with default app, search by name/extension/largest size.
-3. **Keyboard & Mouse Control (`starva/tools/keyboard_control.py`, `mouse_control.py`)**:
-   - Type sanitized text (with length limits), press keys (`enter`, `escape`, `tab`, arrows), execute safe shortcuts (`ctrl+c`, `ctrl+v`, `ctrl+a`, `alt+tab`, `win+down`), move/click/scroll within validated screen bounds.
-4. **Screenshots (`starva/tools/screenshot.py`)**:
-   - Capture screen on explicit user request and save PNGs to `data/screenshots/`.
-
----
-
-## Security, Permissions & Confirmation Workflow
-
-### Four Permission Levels (`starva/safety/permissions.py`)
-- **LEVEL 1 — LOW RISK** (runs immediately): open application, open folder, take screenshot, list directory, read ordinary text file, search files.
-- **LEVEL 2 — MODERATE RISK**: create folder/file, rename, move, copy, type text, keyboard shortcuts, mouse clicks. Requires confirmation if overwriting/replacing existing data.
-- **LEVEL 3 — HIGH RISK** (always requires confirmation): delete file/folder (sent to Windows Recycle Bin via `send2trash`), force-close or close apps with unsaved work, overwrite existing files.
-- **LEVEL 4 — PROHIBITED** (always blocked): arbitrary shell/PowerShell execution, credential extraction, disabling antivirus/firewall, modifying Windows system files or HKLM registry, hidden surveillance.
-
-### Allowed File Paths (`starva/safety/path_validator.py`)
-By default, file operations are strictly restricted to:
-- **Desktop**
-- **Documents**
-- **Downloads**
-- **STARVA project directory**
-
-Path traversal (`..`), Windows system folders (`C:\Windows`, `Program Files`, `System32`), and credential folders (`.ssh`, `.aws`, Windows Credentials) are always rejected.
-
-### Confirmation Workflow (`starva/safety/confirmation_manager.py`)
-High-risk actions require an unambiguous confirmation matching the target (e.g., `"Yes, delete report.txt"`). A bare `"yes"` does not authorize a pending deletion, and confirmations expire after `confirmation_timeout` seconds (default: `30`).
+- **SSRF & Network Guard (`starva/safety/url_validator.py`)**: Blocks `file://`, `localhost`, loopback, link-local, and private-network IPs on initial URLs and every redirect hop.
+- **Untrusted Web Data (`starva/safety/untrusted_content.py`)**: Wraps all extracted webpage/search text in `[UNTRUSTED_WEB_DATA]` delimiters and filters prompt-injection attempts.
+- **Workspace & Symlink Isolation (`starva/coding/workspace_manager.py`)**: Coding edits are restricted strictly to `coding.authorized_workspaces` (defaulting only to the STARVA project root—never Desktop/Documents/Downloads automatically).
+- **Bound, Single-Use Confirmations (`starva/safety/confirmation_manager.py`)**: High-risk actions (file deletion, overwrites, form submissions, consequential browser clicks, running project scripts/tests/builds) are bound to an exact SHA-256 `action_signature`, expire after `confirmation_timeout`, cannot be replayed, and cannot be authorized by webpage or LLM output.
 
 ---
 
 ## Installation (Windows 10/11)
 
-1. **Ollama Setup**:
-   ```powershell
-   ollama serve
-   ollama pull qwen2.5:3b
-   ```
-2. **Python Environment**:
-   ```powershell
-   python -m venv .venv
-   .\.venv\Scripts\Activate.ps1
-   pip install -r requirements.txt
-   ```
-3. **Piper English Voice Model (one-time download)**:
-   ```powershell
-   python -m piper_tts.download_voices en_US-lessac-medium --download-dir models/piper
-   ```
+```powershell
+# 1. Ollama
+ollama serve
+ollama pull qwen2.5:3b
+
+# 2. Python environment & dependencies
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+playwright install chromium
+
+# 3. Piper English voice model (one-time download)
+python -m piper_tts.download_voices en_US-lessac-medium --download-dir models/piper
+```
 
 ---
 
 ## Usage Commands
 
 ```powershell
-python launcher.py voice    # Offline voice mode (Mic -> STT -> Agent/Tools -> TTS)
-python launcher.py run      # Interactive text mode in current terminal
-python launcher.py start    # Start background console window
-python launcher.py status   # Diagnostics (PID, uptime, memory, Ollama status)
-python launcher.py stop     # Gracefully stop background STARVA process
+python launcher.py voice    # Voice mode (Mic -> STT -> Agent/Tools -> TTS)
+python launcher.py run      # Interactive text mode
+python launcher.py start    # Background console window
+python launcher.py status   # Status diagnostics
+python launcher.py stop     # Graceful shutdown
 ```
 
-### Example Voice / Text Commands
-- `"STARVA, open Visual Studio Code."`
-- `"STARVA, create a folder called AI Projects on my Desktop."`
-- `"STARVA, create a file called hello.py inside Desktop/AI Projects."`
-- `"STARVA, find the largest files in my Downloads folder."`
-- `"STARVA, take a screenshot."`
-- `"STARVA, close Notepad."`
-- `"STARVA, stop listening."`
-
----
-
-## Configuration (`config/settings.json`)
-
-Desktop settings under `"desktop"`:
-- `enabled`: Enable/disable desktop & file tools (`true`).
-- `screenshot_dir`: Output folder for screenshots (`"data/screenshots"`).
-- `confirmation_timeout`: Seconds before pending confirmations expire (`30`).
-- `allowed_directories`: Optional custom allowlist (empty = Desktop, Documents, Downloads, STARVA).
-- `custom_application_paths`: Map of `app_id -> full_exe_path` for custom install locations.
-- `application_aliases`: Map of `app_id -> list of spoken aliases`.
+### Example Phase 4 Voice / Text Commands
+- `"STARVA, open https://docs.python.org in the browser."`
+- `"STARVA, search the web for Python 3.13 release notes."`
+- `"STARVA, inspect my STARVA project workspace."`
+- `"STARVA, read starva/brain.py."`
+- `"STARVA, run the tests in this project."`
 
 ---
 
@@ -131,13 +71,4 @@ Desktop settings under `"desktop"`:
 pytest -v
 ```
 
-All unit tests mock desktop GUI, audio hardware, STT/TTS models, and Ollama HTTP calls. Live Ollama tests in `tests/test_live_ollama.py` auto-skip if Ollama is offline.
-
----
-
-## Known Limitations & Troubleshooting
-
-- **What STARVA cannot control**: Arbitrary shell commands, Windows system/credential folders, antivirus/firewall settings, browser DOM interaction, or wake-word activation (reserved for later phases).
-- **App not found**: Add the full `.exe` path under `desktop.custom_application_paths` in `config/settings.json`.
-- **CUDA DLL missing**: Faster-Whisper falls back automatically to CPU (`int8`) if `cublas64_12.dll` is not installed.
-- **Locked desktop / UAC prompts**: `pyautogui` cannot interact with elevated UAC dialogs or a locked Windows session.
+All unit tests mock browser, HTTP, desktop GUI, and audio hardware so they run safely without modifying user files. Live Ollama tests auto-skip when Ollama is offline.

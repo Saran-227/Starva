@@ -7,7 +7,21 @@ import logging
 from typing import Any, Callable, Dict, Generator, List, Optional, Union
 
 from starva.brain import BrainError, OllamaBrain
-from starva.config import DesktopConfig
+from starva.browser.browser_tools import register_browser_tools
+from starva.coding.coding_agent import register_coding_tools
+from starva.coding.workspace_manager import WorkspaceManager
+from starva.config import (
+    BrowserConfig,
+    CodingConfig,
+    DesktopConfig,
+    ExecutionConfig,
+    PlannerConfig,
+    ResearchConfig,
+)
+from starva.execution.command_runner import register_execution_tools
+from starva.planning.task_executor import TaskExecutor
+from starva.planning.task_planner import TaskPlanner
+from starva.research.research_agent import register_research_tools
 from starva.safety.confirmation_manager import ConfirmationManager
 from starva.safety.permissions import PermissionDeniedError, PermissionLevel, PermissionPolicy
 from starva.security import SecurityPolicy
@@ -28,6 +42,11 @@ class StarvaAgent:
         name: str = "STARVA",
         desktop_config: Optional[DesktopConfig] = None,
         tool_registry: Optional[ToolRegistry] = None,
+        browser_config: Optional[BrowserConfig] = None,
+        research_config: Optional[ResearchConfig] = None,
+        coding_config: Optional[CodingConfig] = None,
+        execution_config: Optional[ExecutionConfig] = None,
+        planner_config: Optional[PlannerConfig] = None,
     ) -> None:
         self.brain = brain
         self.name = name
@@ -41,7 +60,14 @@ class StarvaAgent:
         self._tool_registry: Dict[str, Dict[str, Any]] = {}
 
         self.desktop_config = desktop_config
-        self.use_tools = bool(desktop_config and desktop_config.enabled) or (tool_registry is not None)
+        self.use_tools = (
+            bool(desktop_config and desktop_config.enabled)
+            or bool(browser_config and browser_config.enabled)
+            or bool(research_config and research_config.enabled)
+            or bool(coding_config and coding_config.enabled)
+            or bool(execution_config and execution_config.enabled)
+            or (tool_registry is not None)
+        )
         self.permission_policy = PermissionPolicy(
             require_confirmation_for_moderate=(
                 desktop_config.require_confirmation_for_moderate if desktop_config else False
@@ -51,8 +77,32 @@ class StarvaAgent:
             timeout_seconds=(desktop_config.confirmation_timeout if desktop_config else 30)
         )
         self.desktop_registry: Optional[ToolRegistry] = tool_registry
-        if self.desktop_registry is None and desktop_config and desktop_config.enabled:
-            self.desktop_registry = build_desktop_tool_registry(desktop_config)
+        if self.desktop_registry is None and self.use_tools:
+            self.desktop_registry = (
+                build_desktop_tool_registry(desktop_config)
+                if (desktop_config and desktop_config.enabled)
+                else ToolRegistry()
+            )
+
+        if self.desktop_registry is not None:
+            if browser_config and browser_config.enabled:
+                register_browser_tools(self.desktop_registry, browser_config)
+            if research_config and research_config.enabled:
+                register_research_tools(self.desktop_registry, research_config)
+            ws_mgr = WorkspaceManager(
+                coding_config.authorized_workspaces if coding_config else None
+            )
+            if coding_config and coding_config.enabled:
+                register_coding_tools(self.desktop_registry, coding_config)
+            if execution_config and execution_config.enabled:
+                register_execution_tools(self.desktop_registry, execution_config, ws_mgr)
+
+        p_cfg = planner_config or PlannerConfig()
+        self.task_planner = TaskPlanner(max_steps=p_cfg.max_steps)
+        self.task_executor = TaskExecutor(
+            max_iterations=p_cfg.max_iterations,
+            step_timeout=p_cfg.step_timeout,
+        )
 
         self.reset_history()
 
@@ -171,11 +221,16 @@ class StarvaAgent:
         return result
 
     def _run_tool_loop(self) -> str:
-        """Send conversation + tool schemas to Ollama and execute any requested tool calls."""
+        """Send conversation + tool schemas to Ollama and execute bounded planned steps."""
         assert self.desktop_registry is not None
         ollama_tools = self.desktop_registry.to_ollama_tools()
+        total_iterations = 0
+        max_rounds = max(1, min(self.task_executor.max_iterations, 6))
 
-        for _ in range(4):  # Cap tool-calling rounds per user turn
+        for _ in range(max_rounds + 1):
+            if total_iterations >= self.task_executor.max_iterations:
+                return f"Stopped: reached maximum planner iteration limit ({self.task_executor.max_iterations})."
+
             assistant_msg = self.brain.chat_with_tools(self._history, tools=ollama_tools)
             tool_calls = assistant_msg.get("tool_calls") or []
             content = (assistant_msg.get("content") or "").strip()
@@ -184,26 +239,17 @@ class StarvaAgent:
                 self._history.append({"role": "assistant", "content": content})
                 return content
 
-            # Record assistant tool_calls message
             self._history.append(assistant_msg)
+            plan = self.task_planner.build_plan_from_calls(goal="user_request", tool_calls=tool_calls)
 
             pending_prompt: Optional[str] = None
-            for call in tool_calls:
-                func = call.get("function", {})
-                tool_name = str(func.get("name", "")).strip()
-                raw_args = func.get("arguments", {})
-                if isinstance(raw_args, str):
-                    try:
-                        args = json.loads(raw_args)
-                    except json.JSONDecodeError:
-                        args = {}
-                elif isinstance(raw_args, dict):
-                    args = raw_args
-                else:
-                    args = {}
+            for step in plan.steps:
+                if total_iterations >= self.task_executor.max_iterations:
+                    return f"Stopped: reached maximum planner iteration limit ({self.task_executor.max_iterations})."
+                total_iterations += 1
 
-                logger.info("Executing tool '%s' with args=%s", tool_name, args)
-                result = self._execute_tool_with_policy(tool_name, args)
+                logger.info("Executing planned step %d: '%s' args=%s", step.step_id, step.tool_name, step.arguments)
+                result = self._execute_tool_with_policy(step.tool_name, step.arguments)
 
                 if result.requires_confirmation:
                     pending_prompt = result.confirmation_prompt or result.message

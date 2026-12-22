@@ -62,6 +62,11 @@ class StarvaApp:
             max_history_turns=self.config.agent.max_history_turns,
             name=self.config.agent.name,
             desktop_config=self.config.desktop,
+            browser_config=self.config.browser,
+            research_config=self.config.research,
+            coding_config=self.config.coding,
+            execution_config=self.config.execution,
+            planner_config=self.config.planner,
         )
         self.pid = os.getpid()
         self.start_time = time.time()
